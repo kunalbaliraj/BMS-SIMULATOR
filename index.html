@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BMS: the fuel gauge that lies</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f7f9;--card:#fff;--tx:#14181f;--mu:#6b7280;--bd:#e3e6eb;--ac:#2f6fed;--ok:#1f9d5c;--bad:#e5484d;--warn:#f59e0b;--cell:#e9edf2}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1116;--card:#171b22;--tx:#e8ebf0;--mu:#8b95a5;--bd:#262c36;--ac:#5b92ff;--ok:#34c47c;--bad:#ff6369;--warn:#fbbf24;--cell:#222833}}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:18px 14px 50px}
+h1{font-size:22px;margin:6px 0 4px}h2{font-size:17px;margin:0 0 6px}
+p{margin:6px 0;color:var(--mu);font-size:13.5px}
+section{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px;margin-top:16px}
+button{font:inherit;font-weight:600;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:9px 14px;border-radius:10px;cursor:pointer}
+button.p{background:var(--ac);border-color:var(--ac);color:#fff}button.d{border-color:var(--bad);color:var(--bad)}
+button:active{transform:scale(.97)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.sl{display:flex;flex-direction:column;flex:1;min-width:140px;font-size:12.5px;color:var(--mu)}.sl input{width:100%}
+.g{display:grid;grid-template-columns:90px 1fr 46px;gap:8px;align-items:center;font-size:13px;margin:5px 0}
+.bar{height:10px;background:var(--cell);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;width:100%;border-radius:6px}
+canvas{width:100%;height:190px;display:block;margin-top:8px;background:var(--cell);border-radius:10px}
+.lg{font-size:12px;color:var(--mu);display:flex;gap:14px;flex-wrap:wrap;margin-top:6px}.lg b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+/* pack */
+.charger{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600}
+.plug{background:var(--tx);color:var(--bg);border-radius:8px;padding:5px 10px}
+.cable{flex:1;height:8px;border-radius:4px;background:var(--cell);position:relative;overflow:hidden}
+.cable.on::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,var(--warn) 0 14px,transparent 14px 34px);animation:flow .6s linear infinite}
+@keyframes flow{to{background-position:34px 0}}
+.casing{margin-top:10px;border:3px solid var(--mu);border-radius:18px;padding:14px 10px 10px;display:flex;justify-content:space-around;position:relative;background:var(--card)}
+.casing::before{content:"";position:absolute;top:-11px;left:50%;width:50px;height:8px;margin-left:-25px;background:var(--mu);border-radius:4px 4px 0 0}
+.cw{text-align:center;font-size:12px;width:21%}
+.cell{height:130px;border:3px solid var(--mu);border-radius:10px;position:relative;overflow:hidden;background:var(--cell);margin:6px auto 0;width:100%;max-width:62px}
+.cell .f{position:absolute;left:0;right:0;bottom:0;height:50%;transition:height .1s}
+.cell.ch .f{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.28) 0 8px,transparent 8px 18px);background-size:26px 26px;animation:stripe .7s linear infinite}
+@keyframes stripe{to{background-position:0 26px}}
+.cell .b{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:22px}
+.cell.ch .b{display:flex;animation:pulse .9s infinite}@keyframes pulse{50%{opacity:.35}}
+.nub{width:20px;height:6px;background:var(--mu);margin:0 auto -3px;border-radius:3px 3px 0 0}
+.bleed{height:18px;margin-top:5px;border-radius:6px;font-size:10.5px;line-height:18px;color:var(--mu);background:var(--cell)}
+.bleed.on{background:var(--warn);color:#000;animation:pulse .8s infinite}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.stat{background:var(--cell);border-radius:10px;padding:8px;text-align:center;font-size:11.5px;color:var(--mu)}.stat b{display:block;font-size:18px;color:var(--tx)}
+.msg{margin-top:10px;font-size:13px;padding:9px 11px;border-radius:10px;background:var(--cell)}
+/* protection */
+.hdr{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;padding:8px 12px;border-radius:10px;background:var(--cell)}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--ok)}.hdr.f .dot{background:var(--bad);animation:pulse .7s infinite}.hdr.w .dot{background:var(--warn);animation:pulse 1s infinite}
+svg{width:100%;display:block;margin-top:8px}
+.g.pr{grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin:14px 0}.g.pr>div{grid-column:1/-1;grid-row:2}.g.pr b{justify-self:end}.g.pr .bar{height:12px}.pr input{width:100%;height:34px;margin:2px 0 0}.pr input:disabled{opacity:.45}
+.wv{animation:rise 1s linear infinite}.wv:nth-child(2){animation-delay:.3s}.wv:nth-child(3){animation-delay:.6s}@keyframes rise{from{transform:translateY(6px);opacity:0}50%{opacity:1}to{transform:translateY(-6px);opacity:0}}
+.tk{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--bad);border-radius:1px;z-index:2}.lim{font-size:11px;color:var(--bad);margin-top:1px}
+.hot{animation:shake .15s infinite}@keyframes shake{50%{transform:translateX(1.5px)}}
+</style></head><body><main>
+<h1>Battery Management System · the fuel gauge that lies</h1>
+<p>One current sensor, two ways to estimate State of Charge: plain coulomb counting, and an Extended Kalman Filter that also uses the terminal voltage. Add sensor bias and watch coulomb counting drift while the EKF holds.</p>
+
+<section><h2>State of charge estimate</h2>
+<div class="g"><span>True SoC</span><div class="bar"><i id="b0" style="background:#8b95a5"></i></div><b id="v0">100%</b></div>
+<div class="g"><span>Coulomb count</span><div class="bar"><i id="b1" style="background:var(--bad)"></i></div><b id="v1">100%</b></div>
+<div class="g"><span>EKF</span><div class="bar"><i id="b2" style="background:var(--ok)"></i></div><b id="v2">100%</b></div>
+<canvas id="cv"></canvas><div class="lg" style="margin-top:10px">Error vs true SoC (percentage points, zoomed)</div><canvas id="cv2" style="height:110px"></canvas>
+<div class="lg"><span><b style="background:#8b95a5"></b>True</span><span><b style="background:var(--bad)"></b>Coulomb counting</span><span><b style="background:var(--ok)"></b>EKF</span></div>
+<div class="row"><label class="sl">Current-sensor bias: <span id="bl">100 mA</span><input id="bias" type="range" min="0" max="300" value="100"></label>
+<label class="sl">Load: <span id="ll">1.0 A avg</span><input id="load" type="range" min="4" max="20" value="10"></label>
+<label class="sl">Speed: <span id="sl">60x</span><input id="spd" type="range" min="10" max="400" value="60"></label></div>
+<div class="row"><button class="p" id="rst">Reset run</button></div>
+<p id="smsg">A bias of tens of mA is normal. Coulomb counting integrates it forever. The EKF corrects against the voltage curve.</p><p>Default bias is 100 mA, like an uncalibrated sensor. A calibrated BMS front end is nearer 20 mA (TI’s BQ769x2 note quotes under 20 mA below 5 A, and MPS simulates a 20 mA offset), so try 20 mA as well. Both estimators also start with a wrong guess of 92% while true SoC is 100%: coulomb counting never recovers from that, the EKF does.</p></section>
+
+<section><h2>4S pack · passive balancing</h2>
+<p>Cells start imbalanced. Charge with balancing OFF: the fullest cell hits 100% and the charger cuts off, leaving the others short. Turn balancing ON and charge again.</p>
+<div class="charger"><span class="plug">🔌 Charger</span><div class="cable" id="cab"></div><span id="cst">idle</span></div>
+<div class="casing" id="casing"></div>
+<div class="stats"><div class="stat"><b id="s1">0%</b>Usable (weakest cell)</div><div class="stat"><b id="s2">0%</b>Average</div><div class="stat"><b id="s3">0%</b>Lost to imbalance</div></div>
+<div class="row"><label class="sl" style="min-width:150px">Charge rate: <span id="rl">1.0x</span><input id="rate" type="range" min="5" max="30" value="10"></label><button id="bal">Balancing: OFF</button><button class="p" id="chg">⚡ Charge pack</button><button id="prst">Reset cells</button></div>
+<div class="msg" id="pmsg">Ready.</div></section>
+
+<section><h2>Protection</h2>
+<div class="hdr" id="hd"><span class="dot"></span><span id="ht">CHARGING · plug connected · OK</span></div>
+<svg viewBox="0 0 360 170" id="sc">
+<rect x="4" y="50" width="46" height="70" rx="8" fill="var(--cell)" stroke="var(--mu)" stroke-width="2"/>
+<rect x="22" y="68" width="5" height="14" rx="2" fill="var(--mu)"/><rect x="22" y="90" width="5" height="14" rx="2" fill="var(--mu)"/>
+<text x="27" y="140" text-anchor="middle" font-size="10" fill="var(--mu)">SOCKET</text>
+<polygon id="sp" points="52,85 58,70 62,82 72,64 66,86 78,90 64,92 66,108 56,94 44,100 54,90" fill="var(--warn)" opacity="0"/>
+<path id="cb" d="" fill="none" stroke="var(--mu)" stroke-width="5" stroke-linecap="round"/>
+<path id="fl" d="" fill="none" stroke="var(--warn)" stroke-width="3" stroke-dasharray="6 10" stroke-linecap="round"/>
+<g id="pg"><rect x="46" y="72" width="8" height="5" fill="var(--mu)"/><rect x="46" y="94" width="8" height="5" fill="var(--mu)"/><rect x="54" y="62" width="34" height="46" rx="8" fill="var(--tx)"/></g>
+<g id="hw" opacity="0" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round"><path class="wv" d="M285 44q6-6 0-12t0-12"/><path class="wv" d="M305 44q6-6 0-12t0-12"/><path class="wv" d="M325 44q6-6 0-12t0-12"/></g><text id="bn" x="305" y="142" text-anchor="middle" font-size="10" font-weight="700"></text>
+<g id="bt"><rect id="bo" x="262" y="48" width="86" height="74" rx="10" fill="var(--cell)" stroke="var(--mu)" stroke-width="3"/><rect x="348" y="74" width="8" height="22" rx="3" fill="var(--mu)"/><defs><pattern id="pt" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="12" fill="#fff" opacity=".3"/></pattern></defs><rect id="bf" x="268" y="54" width="74" height="62" rx="6" fill="var(--ok)"/><rect id="bs" x="268" y="54" width="74" height="62" rx="6" fill="url(#pt)"/><text id="bx" x="305" y="84" text-anchor="middle" font-size="22">⚡</text><text id="bpc" x="305" y="108" text-anchor="middle" font-size="14" font-weight="700" fill="var(--tx)" stroke="var(--card)" stroke-width="3" paint-order="stroke"></text></g>
+</svg>
+<div class="msg" id="cs" style="margin:4px 0 8px"></div>
+<div class="g pr"><span>Cell voltage</span><div><div style="position:relative"><u class="tk" style="left:81%"></u><div class="bar"><i id="gv"></i></div><input id="sv" type="range" min="3.6" max="4.4" step="0.005" value="4.05"></div><div class="lim">⛔ Above 4.25 V the protection trips and the plug is pulled</div></div><b id="tv"></b></div>
+<div class="g pr"><span>Temperature</span><div><div style="position:relative"><u class="tk" style="left:63%"></u><div class="bar"><i id="gt"></i></div><input id="st" type="range" min="0" max="95" step="0.5" value="30"></div><div class="lim">⛔ Above 60 °C the protection trips and the plug is pulled</div></div><b id="tt"></b></div>
+<div class="g pr"><span>Current</span><div><div style="position:relative"><u class="tk" style="left:60%"></u><div class="bar"><i id="gi"></i></div><input id="si" type="range" min="0" max="20" step="0.05" value="5"></div><div class="lim">⛔ Above 12 A the protection trips and the plug is pulled</div></div><b id="ti"></b></div><p style="margin-top:2px">Drag sliders to set values by hand. More current or voltage heats the cell over time. Held for a while near 11–12 A, or near 4.2 V, the heat alone will trip the overheat protection. The buttons below ramp a value up automatically.</p>
+<details open style="margin-top:8px"><summary style="cursor:pointer;font-weight:600;font-size:13px">Live graph (% of trip limit)</summary><canvas id="cv3" style="height:110px"></canvas><div class="lg"><span><b style="background:#a78bfa"></b>Voltage</span><span><b style="background:#f97316"></b>Temperature</span><span><b style="background:#38bdf8"></b>Current</span></div></details><div class="row"><button class="d" data-f="V">Overvoltage</button><button class="d" data-f="T">Overheat</button><button class="d" data-f="I">Current spike</button><button class="p" id="clr">Clear fault</button><button id="nrm">Reset to normal</button><button id="drn">Drain to 20%</button></div>
+<p id="fmsg">Trip limits: 4.25 V, 60 °C, 12 A. Recovery band: 4.15 V, 50 °C, 8 A. A fault latches and the plug is pulled out. It can only be cleared once the reading is back inside the recovery band, so it cannot chatter.</p><details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600;font-size:13px">Fault log</summary><div id="log" class="msg" style="margin-top:4px">No faults yet.</div></details></section>
+<p>Simplified in-browser model (OCV curve, one scalar EKF). Based on the idea from the NASA Randomized Battery Usage dataset work.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+/* ---------- SoC ---------- */
+const OCV=[[0,3],[.1,3.45],[.2,3.6],[.4,3.68],[.6,3.82],[.8,3.98],[1,4.18]],C=2,R0=0.08;
+function ocv(s){s=Math.max(0,Math.min(1,s));for(let i=1;i<OCV.length;i++)if(s<=OCV[i][0]){const[a,b]=OCV[i-1],[c,d]=OCV[i];return b+(d-b)*(s-a)/(c-a)}return 4.18}
+function slope(s){return(ocv(s+.01)-ocv(s-.01))/.02}
+let S,hist,cv=$("cv"),cx=cv.getContext("2d");
+function reset(){S={t:0,tr:1,cc:.92,x:.92,P:2e-6,done:false};hist=[[1,.92,.92]];$("smsg").textContent="Running…"}
+function step(dt){
+ const m=$("load").value/10,I=Math.max(.1,m*(1+.5*Math.sin(S.t/300)+.3*Math.sin(S.t/70))),bias=$("bias").value/1000;
+ S.tr-=I*dt/(3600*C);const Im=I+bias+(Math.random()-.5)*.01;
+ const V=ocv(S.tr)-I*R0+(Math.random()-.5)*.006;
+ S.cc-=Im*dt/(3600*C);S.x-=Im*dt/(3600*C);S.P+=1e-8*dt;
+ const H=slope(S.x),K=S.P*H/(H*S.P*H+9e-4);S.x+=K*(V-(ocv(S.x)-Im*R0));S.P*=(1-K*H);S.t+=dt;
+ if(Math.round(S.t)%10==0)hist.push([S.tr,S.cc,S.x]);
+ if(S.tr<.03){S.done=true;$("smsg").textContent="Run finished. True "+(S.tr*100).toFixed(0)+"%, coulomb counting says "+(S.cc*100).toFixed(0)+"%, EKF says "+(S.x*100).toFixed(0)+"%. Press Reset run."}
+}
+function drawSoc(){
+ [S.tr,S.cc,S.x].forEach((v,i)=>{const p=Math.max(0,Math.min(100,v*100));$("b"+i).style.width=p+"%";$("v"+i).textContent=p.toFixed(1)+"%"});
+ const w=cv.width=cv.clientWidth*devicePixelRatio,h=cv.height=190*devicePixelRatio;cx.clearRect(0,0,w,h);
+ cx.strokeStyle="rgba(128,128,128,.25)";cx.lineWidth=1;for(let i=0;i<=4;i++){cx.beginPath();cx.moveTo(0,h*i/4);cx.lineTo(w,h*i/4);cx.stroke()}
+ const cols=["#8b95a5","#e5484d","#2f9e63"],n=Math.max(hist.length,40);
+ for(let k=2;k>=0;k--){cx.strokeStyle=cols[k];cx.lineWidth=2.2*devicePixelRatio;cx.beginPath();
+  hist.forEach((p,i)=>{const X=i/(n-1)*w,Y=h-Math.max(-.1,Math.min(1.05,p[k]))*h*.95-4;i?cx.lineTo(X,Y):cx.moveTo(X,Y)});cx.stroke()}
+}
+$("rst").onclick=reset;
+["bias","load","spd"].forEach(k=>$(k).oninput=()=>{$("bl").textContent=$("bias").value+" mA";$("ll").textContent=($("load").value/10).toFixed(1)+" A avg";$("sl").textContent=$("spd").value+"x"});
+/* ---------- Pack ---------- */
+const init=[60,50,45,20];let cells,charging=false,bal=false,ct=[25,25,25,25],rate=1;
+$("casing").innerHTML=[0,1,2,3].map(i=>`<div class="cw">Cell ${i+1}<div class="nub"></div><div class="cell" id="c${i}"><div class="f" id="f${i}"></div><div class="b">⚡</div></div><div style="margin-top:4px;font-weight:700" id="p${i}"></div><div style="font-size:11px;color:var(--mu)" id="pv${i}"></div><div class="bleed" id="bl${i}">bleed</div></div>`).join("");
+function fillColor(p){return p>=99.9?"var(--ok)":p>75?"#7bc043":p>45?"#f5b301":"#f0793a"}
+function pReset(){cells=init.slice();ct=[25,25,25,25];charging=false;$("pmsg").textContent="Ready. Cells are imbalanced.";drawPack()}
+function drawPack(bl=[]){
+ cells.forEach((p,i)=>{$("f"+i).style.height=p+"%";$("f"+i).style.background=fillColor(p);$("p"+i).textContent=p.toFixed(0)+"%";
+  $("c"+i).classList.toggle("ch",charging&&p<99.95&&!bl[i]);ct[i]+=(25+(bl[i]?22:0)+(charging&&!bl[i]?3*rate:0)-ct[i])*.03;$("pv"+i).textContent=ocv(p/100).toFixed(2)+" V";$("bl"+i).className="bleed"+(bl[i]?" on":"");$("bl"+i).textContent=bl[i]?"bleed "+ct[i].toFixed(0)+"°C":ct[i]>27?ct[i].toFixed(0)+"°C":"bleed"});
+ const mn=Math.min(...cells),av=cells.reduce((a,b)=>a+b)/4;$("s1").textContent=mn.toFixed(0)+"%";$("s2").textContent=av.toFixed(0)+"%";$("s3").textContent=(av-mn).toFixed(0)+"%";
+ $("cab").className="cable"+(charging?" on":"");$("cst").textContent=charging?"charging":"idle";
+}
+function pStep(){
+ if(!charging){if(ct.some(t=>t>25.3))drawPack();return}const bl=[];const full=cells.map(p=>p>=100);
+ if(!bal&&full.some(x=>x)){charging=false;const i=full.indexOf(true);$("pmsg").textContent="Charger cut off: cell "+(i+1)+" reached 100%. Usable pack charge is only "+Math.min(...cells).toFixed(0)+"%. Turn balancing ON and charge again.";drawPack();return}
+ cells=cells.map((p,i)=>{if(p>=100){bl[i]=bal;return 100}return Math.min(100,p+.07*rate)});
+ if(cells.every(p=>p>=100)){charging=false;$("pmsg").textContent=bal?"Pack fully balanced: all cells at 100%.":"All cells full."}else if(bal)$("pmsg").textContent="Balancing: full cells bleed off excess while weaker cells keep charging.";
+ drawPack(bl)
+}
+$("bal").onclick=()=>{bal=!bal;$("bal").textContent="Balancing: "+(bal?"ON":"OFF");$("bal").className=bal?"p":""};
+$("chg").onclick=()=>{if(cells.every(p=>p>=100))return;charging=true;$("pmsg").textContent="Charging…"};
+$("prst").onclick=pReset;$("rate").oninput=e=>{rate=e.target.value/10;$("rl").textContent=rate.toFixed(1)+"x"};
+/* ---------- Protection ---------- */
+const NOM={V:4.05,T:30,I:5},LIM={V:4.25,T:60,I:12},REC={V:4.15,T:50,I:8},MAX={V:4.4,T:95,I:20},NM={V:"OVERVOLTAGE",T:"OVERHEAT",I:"OVERCURRENT"};
+let man={},val={...NOM},drive={},conn=true,latch=null,tx=0,spark=0,lvl=.2,soc=20;
+document.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{if(conn){drive[b.dataset.f]=true;man[b.dataset.f]=false}});
+const SL={V:"sv",T:"st",I:"si"};
+for(const k in SL)$(SL[k]).oninput=e=>{if(!conn)return;val[k]=+e.target.value;man[k]=true;drive[k]=false;if(k!="T")man.T=false};
+$("nrm").onclick=()=>{man={};drive={};if(conn)$("fmsg").textContent="Values returning to normal."};
+$("clr").onclick=()=>{if(!latch){$("fmsg").textContent="Nothing to clear.";return}
+ if(val[latch]<=REC[latch]){conn=true;man={};addLog("CLEARED "+NM[latch]+", plug reinserted");$("fmsg").textContent=NM[latch]+" cleared. Plug reinserted, charging resumes.";latch=null}
+ else $("fmsg").textContent="Cannot clear yet: "+fmt(latch)+" is still above the recovery band ("+fmt(latch,REC[latch])+"). Wait for it to come down."};
+function fmt(k,v=val[k]){return k=="V"?v.toFixed(2)+" V":k=="T"?v.toFixed(0)+" °C":v.toFixed(1)+" A"}
+function prStep(){
+ const rate={V:.006,T:.35,I:.12};
+ for(const k of["V","T","I"]){
+  if(k=="T"&&!drive.T&&!man.T){const te=25+.3*(conn?val.I:0)**2+150*Math.max(0,val.V-4.05);val.T+=(te-val.T)*(conn?.005:.005)}
+  else if(conn&&drive[k])val[k]=Math.min(MAX[k],val[k]+rate[k]);
+  else if(conn&&!man[k])val[k]+=(NOM[k]-val[k])*.05;
+  else if(!conn)val[k]+=((k=="I"?0:NOM[k]-(k=="V"?.1:0))-val[k])*(k=="T"?.012:.03);
+  if(conn&&val[k]>LIM[k]){conn=false;latch=k;drive={};spark=1;tripFx(k);$("fmsg").textContent=NM[k]+" detected ("+fmt(k)+"). Contactor opened, plug pulled from socket. Fault latched.";val[k]=Math.min(val[k],MAX[k])}
+ }
+ tx+=((conn?0:46)-tx)*.18;spark*=.93;if(conn)soc=Math.min(100,soc+.0011*val.V*val.I);lvl=Math.max(.04,soc/100);
+ $("pg").setAttribute("transform","translate("+tx.toFixed(1)+",0)");
+ const x0=88+tx,sag=conn?0:30*Math.min(1,tx/46),d="M"+x0+",85 Q"+((x0+262)/2)+","+(85+sag)+" 262,85";
+ const ir=Math.max(0,(val.I-5)/7);$("cb").setAttribute("d",d);$("cb").setAttribute("stroke-width",5+ir*4);$("cb").setAttribute("stroke",val.I>8?"var(--warn)":"var(--mu)");$("fl").setAttribute("d",d);$("fl").style.opacity=conn?1:0;$("fl").style.strokeDashoffset=-(performance.now()/40*(.5+val.I/5)%16);
+ $("sp").setAttribute("opacity",spark.toFixed(2));
+ const hot=latch=="T"||(conn&&val.T>45),bad=!!latch;
+ $("bf").setAttribute("y",54+62*(1-lvl));$("bf").setAttribute("height",62*lvl);
+ const pw=conn?val.V*val.I:0,rt=.0011*pw;$("bs").setAttribute("y",54+62*(1-lvl));$("bs").setAttribute("height",62*lvl);$("bs").setAttribute("opacity",conn&&soc<100?1:0);$("pt").setAttribute("patternTransform","rotate(45) translate("+((performance.now()/1000*(8+pw*.6))%12).toFixed(2)+",0)");$("bpc").textContent=soc.toFixed(0)+"%";
+ $("cs").textContent=!conn?"Not charging: plug disconnected":soc>=100?"Battery full (100%)":"⚡ Charging power "+pw.toFixed(0)+" W ("+val.V.toFixed(2)+" V × "+val.I.toFixed(1)+" A) · +"+(rt*3600).toFixed(1)+" %/min"+(rt>.002?" · full in "+((100-soc)/(rt*60)).toFixed(0)+" s":"");$("bf").setAttribute("fill",val.T>=50||latch=="T"?"var(--bad)":(val.T>=40||bad)?"var(--warn)":"var(--ok)");
+ $("bx").textContent=conn?"⚡":bad?"✖":"";
+ const sv={V:(val.V-4.05)/.2,T:(val.T-30)/30,I:(val.I-5)/7},key=latch||["V","T","I"].sort((a,b)=>sv[b]-sv[a])[0],sev=latch?1:Math.max(0,sv[key]),CL={V:"#a78bfa",T:"#ef4444",I:"#38bdf8"};
+ $("bo").setAttribute("stroke",sev>.3?CL[key]:"var(--mu)");$("bo").setAttribute("stroke-width",3+(sev>.3?1.5*sev*(1+Math.sin(performance.now()/120)):0));
+ $("hw").setAttribute("opacity",Math.max(0,Math.min(1,(val.T-38)/22)));
+ $("bn").textContent=sev>.3?{V:"HIGH VOLTAGE",T:"OVERHEATING",I:"HIGH CURRENT"}[key]:"";$("bn").setAttribute("fill",CL[key]);$("bt").classList.toggle("hot",conn&&(val.T>50||val.V>4.18||val.I>9));
+ const warn=conn&&(val.V>REC.V||val.T>REC.T||val.I>REC.I);$("hd").className="hdr"+(bad?" f":warn?" w":"");$("ht").textContent=bad?"FAULT · "+NM[latch]+" · plug disconnected":warn?"⚠ WARNING · nearing trip limit":"CHARGING · plug connected · OK";
+ for(const [k,id] of [["V","v"],["T","t"],["I","i"]]){const lo=k=="V"?3.6:0,p=(val[k]-lo)/(MAX[k]-lo)*100;const g=$("g"+id);g.style.width=Math.max(2,Math.min(100,p))+"%";
+  g.style.background=val[k]>LIM[k]?"var(--bad)":val[k]>REC[k]?"var(--warn)":"var(--ok)";$("t"+id).textContent=fmt(k);const s=$(SL[k]);s.disabled=!conn;if(document.activeElement!==s)s.value=val[k]}
+}
+/* ---------- extras ---------- */
+function chart(c,h,fn){const w=c.width=c.clientWidth*devicePixelRatio;c.height=h*devicePixelRatio;const g=c.getContext("2d");fn(g,w,c.height)}
+function drawErr(){chart($("cv2"),110,(g,w,h)=>{const d=devicePixelRatio;let m=2;hist.forEach(p=>{m=Math.max(m,Math.abs((p[1]-p[0])*100),Math.abs((p[2]-p[0])*100))});m=Math.ceil(m/2)*2;
+ g.strokeStyle="rgba(128,128,128,.5)";g.beginPath();g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();g.fillStyle="#888";g.font=10*d+"px sans-serif";g.fillText("+"+m+"%",4,11*d);g.fillText("-"+m+"%",4,h-4);
+ const n=Math.max(hist.length,40);[[1,"#e5484d"],[2,"#2f9e63"]].forEach(([k,c])=>{g.strokeStyle=c;g.lineWidth=2.2*d;g.beginPath();hist.forEach((p,i)=>{const X=i/(n-1)*w,Y=h/2-(p[k]-p[0])*100/m*(h/2-6);i?g.lineTo(X,Y):g.moveTo(X,Y)});g.stroke()})})}
+let ph=[],pf=0;
+function drawPr(){if(pf++%3==0){ph.push([val.V/LIM.V,val.T/LIM.T,val.I/LIM.I]);if(ph.length>300)ph.shift()}
+ chart($("cv3"),110,(g,w,h)=>{const d=devicePixelRatio,Y=v=>h-v/1.7*(h-6)-3;g.setLineDash([6*d,5*d]);g.strokeStyle="rgba(229,72,77,.8)";g.beginPath();g.moveTo(0,Y(1));g.lineTo(w,Y(1));g.stroke();g.setLineDash([]);
+ ["#a78bfa","#f97316","#38bdf8"].forEach((c,k)=>{g.strokeStyle=c;g.lineWidth=2.2*d;g.beginPath();ph.forEach((p,i)=>{const X=i/299*w;i?g.lineTo(X,Y(p[k])):g.moveTo(X,Y(p[k]))});g.stroke()})})}
+let logs=[],T0=performance.now();
+function addLog(t){const s=((performance.now()-T0)/1000)|0;logs.unshift(String(s/60|0).padStart(2,"0")+":"+String(s%60).padStart(2,"0")+"  "+t);logs=logs.slice(0,6);$("log").innerHTML=logs.join("<br>")}
+function tripFx(k){addLog("TRIP "+NM[k]+" at "+fmt(k)+", plug pulled");try{navigator.vibrate&&navigator.vibrate([80,40,80])}catch(e){}
+ try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.type="square";o.frequency.value=140;g.gain.setValueAtTime(.2,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.25);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.25)}catch(e){}}
+$("drn").onclick=()=>{soc=20};
+/* ---------- loop ---------- */
+let last=performance.now(),acc=0;
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+ if(!S.done){acc+=dt*$("spd").value;while(acc>=1&&!S.done){step(1);acc--}}
+ drawSoc();drawErr();pStep();prStep();drawPr();requestAnimationFrame(loop)}
+reset();pReset();requestAnimationFrame(loop);
+</script></body></html>
